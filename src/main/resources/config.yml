@@ -108,9 +108,6 @@ keep-open-after-purchase: true
 print-console:
   enabled: false
 
-# Stamps purchased items with an NBT tag so they don't stack with vanilla items.
-anti-dupe: true
-
 # Enable verbose logging of custom-economy purchases (placeholder result, balance, price).
 debug: false
 
