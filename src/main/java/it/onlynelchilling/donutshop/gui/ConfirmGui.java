@@ -90,8 +90,8 @@ public class ConfirmGui {
             inventory.setItem(17, tagAction(config.getSetToMaxItem(item.maxStack()), GuiKeys.SET_MAX));
         }
 
-        inventory.setItem(30, tagAction(config.getAcceptItem(), GuiKeys.CONFIRM));
-        inventory.setItem(32, tagAction(config.getDeclineItem(), GuiKeys.CANCEL));
+        inventory.setItem(30, tagAction(config.getDeclineItem(), GuiKeys.CANCEL));
+        inventory.setItem(32, tagAction(config.getAcceptItem(), GuiKeys.CONFIRM));
 
         holder.setInventory(inventory);
         player.openInventory(inventory);
