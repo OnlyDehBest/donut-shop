@@ -1,40 +1,58 @@
 package it.onlynelchilling.donutshop.service;
 
-import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
-import java.util.concurrent.ExecutorService;
+import java.util.Queue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.logging.Level;
 
 public final class PluginExecutors {
 
-    private static final long SHUTDOWN_WAIT_SECONDS = 5L;
+    private static final Runnable STOP_SIGNAL = () -> { };
+    private static final long WORKER_JOIN_MILLIS = 5_000L;
 
-    private final ExecutorService economy;
-    private final ExecutorService fileIo;
+    private final JavaPlugin plugin;
+    private final BlockingQueue<Runnable> workerQueue = new LinkedBlockingQueue<>();
+    private final Queue<Runnable> mainThreadQueue = new ConcurrentLinkedQueue<>();
+    private final Thread worker;
+    private final BukkitTask mainThreadDrain;
+    private final Executor background;
     private final Executor mainThread;
+    private volatile boolean acceptingBackground = true;
+    private volatile boolean acceptingMainThread = true;
 
     public PluginExecutors(JavaPlugin plugin) {
-        this.economy = Executors.newSingleThreadExecutor(namedDaemon("DonutShop-Economy"));
-        this.fileIo = Executors.newSingleThreadExecutor(namedDaemon("DonutShop-FileIO"));
-        this.mainThread = task -> {
-            try {
-                plugin.getServer().getScheduler().runTask(plugin, task);
-            } catch (IllegalPluginAccessException exception) {
-                task.run();
+        this.plugin = plugin;
+        this.background = job -> {
+            if (acceptingBackground) {
+                workerQueue.add(job);
+            } else {
+                runGuarded(job);
             }
         };
+        this.mainThread = job -> {
+            if (acceptingMainThread) {
+                mainThreadQueue.add(job);
+            } else {
+                runGuarded(job);
+            }
+        };
+        this.worker = new Thread(this::runWorkerLoop, "DonutShop-Worker");
+        this.worker.setDaemon(true);
+        this.worker.start();
+        this.mainThreadDrain = plugin.getServer().getScheduler().runTaskTimer(plugin, this::drainMainThreadQueue, 1L, 1L);
     }
 
     public Executor economy() {
-        return economy;
+        return background;
     }
 
     public Executor fileIo() {
-        return fileIo;
+        return background;
     }
 
     public Executor mainThread() {
@@ -42,28 +60,58 @@ public final class PluginExecutors {
     }
 
     public void shutdown() {
-        economy.shutdown();
-        fileIo.shutdown();
-        awaitTermination(economy);
-        awaitTermination(fileIo);
+        acceptingBackground = false;
+        workerQueue.add(STOP_SIGNAL);
+        joinWorker();
+        mainThreadDrain.cancel();
+        drainMainThreadQueue();
+        acceptingMainThread = false;
+        drainMainThreadQueue();
     }
 
-    private static void awaitTermination(ExecutorService executor) {
+    private void joinWorker() {
         try {
-            if (!executor.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
-                executor.shutdownNow();
+            worker.join(WORKER_JOIN_MILLIS);
+            if (worker.isAlive()) {
+                worker.interrupt();
             }
         } catch (InterruptedException exception) {
-            executor.shutdownNow();
+            worker.interrupt();
             Thread.currentThread().interrupt();
         }
     }
 
-    private static ThreadFactory namedDaemon(String name) {
-        return task -> {
-            Thread thread = new Thread(task, name);
-            thread.setDaemon(true);
-            return thread;
-        };
+    private void runWorkerLoop() {
+        while (true) {
+            Runnable job;
+            try {
+                job = workerQueue.take();
+            } catch (InterruptedException exception) {
+                return;
+            }
+            if (job == STOP_SIGNAL) {
+                return;
+            }
+            runGuarded(job);
+        }
+    }
+
+    private void drainMainThreadQueue() {
+        int pending = mainThreadQueue.size();
+        for (int index = 0; index < pending; index++) {
+            Runnable job = mainThreadQueue.poll();
+            if (job == null) {
+                return;
+            }
+            runGuarded(job);
+        }
+    }
+
+    private void runGuarded(Runnable job) {
+        try {
+            job.run();
+        } catch (Throwable error) {
+            plugin.getLogger().log(Level.SEVERE, "DonutShop job failed", error);
+        }
     }
 }
