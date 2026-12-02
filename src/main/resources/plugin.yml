@@ -9,3 +9,7 @@ softdepend:
   - PlaceholderAPI
 folia-supported: false
 
+permissions:
+  donutshop.reload:
+    description: Reload the shop configuration
+    default: op

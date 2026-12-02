@@ -9,6 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -65,7 +66,8 @@ public final class ReloadService {
 
     private void closeShopInventories() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof GuiHolder) {
+            Inventory top = player.getOpenInventory().getTopInventory();
+            if (top != null && top.getHolder(false) instanceof GuiHolder) {
                 player.closeInventory();
             }
         }

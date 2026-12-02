@@ -10,6 +10,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -138,7 +139,8 @@ public class GuiListener implements Listener {
 
     private void reopenAfterPurchase(Player player, GuiHolder holder, ShopItem item, String categoryId, int page, int amount) {
         if (!player.isOnline()) return;
-        if (player.getOpenInventory().getTopInventory().getHolder(false) != holder) return;
+        Inventory top = player.getOpenInventory().getTopInventory();
+        if (top == null || top.getHolder(false) != holder) return;
 
         if (plugin.getMainConfig().isKeepOpenAfterPurchase()) {
             ConfirmGui.open(player, item, categoryId, page, amount);
