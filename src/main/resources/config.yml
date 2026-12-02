@@ -106,7 +106,8 @@ keep-open-after-purchase: true
 
 # Run Vault economy checks and withdrawals on a dedicated background thread so a slow
 # economy plugin (database, remote API) never stalls the server tick. Set to false only if
-# your economy plugin is not thread-safe; the calls then run on the main thread.
+# your economy plugin is not thread-safe; purchases then run entirely on the main thread,
+# with no background thread and no scheduled task involved.
 async-economy: true
 
 # Print in console everytime someone is buying something.

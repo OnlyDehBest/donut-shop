@@ -1,13 +1,14 @@
 package it.onlynelchilling.donutshop.service;
 
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 public final class PluginExecutors {
@@ -19,7 +20,7 @@ public final class PluginExecutors {
     private final BlockingQueue<Runnable> workerQueue = new LinkedBlockingQueue<>();
     private final Queue<Runnable> mainThreadQueue = new ConcurrentLinkedQueue<>();
     private final Thread worker;
-    private final BukkitTask mainThreadDrain;
+    private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final Executor background;
     private final Executor mainThread;
     private volatile boolean acceptingBackground = true;
@@ -37,6 +38,7 @@ public final class PluginExecutors {
         this.mainThread = job -> {
             if (acceptingMainThread) {
                 mainThreadQueue.add(job);
+                scheduleDrain();
             } else {
                 runGuarded(job);
             }
@@ -44,7 +46,6 @@ public final class PluginExecutors {
         this.worker = new Thread(this::runWorkerLoop, "DonutShop-Worker");
         this.worker.setDaemon(true);
         this.worker.start();
-        this.mainThreadDrain = plugin.getServer().getScheduler().runTaskTimer(plugin, this::drainMainThreadQueue, 1L, 1L);
     }
 
     public Executor economy() {
@@ -63,7 +64,6 @@ public final class PluginExecutors {
         acceptingBackground = false;
         workerQueue.add(STOP_SIGNAL);
         joinWorker();
-        mainThreadDrain.cancel();
         drainMainThreadQueue();
         acceptingMainThread = false;
         drainMainThreadQueue();
@@ -93,6 +93,25 @@ public final class PluginExecutors {
                 return;
             }
             runGuarded(job);
+        }
+    }
+
+    private void scheduleDrain() {
+        if (!drainScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, this::drainOnMainThread);
+        } catch (IllegalPluginAccessException exception) {
+            drainScheduled.set(false);
+        }
+    }
+
+    private void drainOnMainThread() {
+        drainMainThreadQueue();
+        drainScheduled.set(false);
+        if (!mainThreadQueue.isEmpty()) {
+            scheduleDrain();
         }
     }
 

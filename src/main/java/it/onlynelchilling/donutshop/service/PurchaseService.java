@@ -144,9 +144,9 @@ public final class PurchaseService {
 
     private void purchaseWithVault(PurchaseRequest request) {
         Economy economy = plugin.getVaultHook().getEconomy();
-        Executor economyExecutor = plugin.getMainConfig().isAsyncEconomy()
-                ? executors.economy()
-                : executors.mainThread();
+        boolean asyncEconomy = plugin.getMainConfig().isAsyncEconomy();
+        Executor economyExecutor = asyncEconomy ? executors.economy() : Runnable::run;
+        Executor completionExecutor = asyncEconomy ? executors.mainThread() : Runnable::run;
 
         CompletableFuture
                 .supplyAsync(() -> withdraw(economy, request), economyExecutor)
@@ -154,7 +154,7 @@ public final class PurchaseService {
                     plugin.getLogger().log(Level.SEVERE, "Economy error for " + request.player().getName(), error);
                     return EconomyResult.of(EconomyOutcome.TRANSACTION_ERROR);
                 })
-                .thenAcceptAsync(result -> completeVaultPurchase(request, economy, result), executors.mainThread());
+                .thenAcceptAsync(result -> completeVaultPurchase(request, economy, result), completionExecutor);
     }
 
     private EconomyResult withdraw(Economy economy, PurchaseRequest request) {
