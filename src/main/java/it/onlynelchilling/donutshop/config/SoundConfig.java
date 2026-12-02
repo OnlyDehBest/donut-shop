@@ -15,21 +15,25 @@ public class SoundConfig {
 
     private final JavaPlugin plugin;
     private final ConfigFile configFile;
-    private final Map<String, SoundEntry> sounds = new HashMap<>();
+    private volatile Map<String, SoundEntry> sounds = Map.of();
 
     public SoundConfig(JavaPlugin plugin) {
         this.plugin = plugin;
         this.configFile = new ConfigFile(plugin, "sounds");
-        loadValues();
+        rebuild();
     }
 
     public void load() {
-        configFile.reload();
-        loadValues();
+        reloadFiles();
+        rebuild();
     }
 
-    private void loadValues() {
-        sounds.clear();
+    public void reloadFiles() {
+        configFile.reload();
+    }
+
+    public void rebuild() {
+        Map<String, SoundEntry> loaded = new HashMap<>();
         YamlConfiguration config = configFile.getConfig();
 
         for (String key : config.getKeys(false)) {
@@ -47,11 +51,13 @@ public class SoundConfig {
                 float volume = (float) section.getDouble("volume");
                 float pitch = (float) section.getDouble("pitch");
                 boolean enabled = section.getBoolean("enabled");
-                sounds.put(key, new SoundEntry(sound, volume, pitch, enabled));
+                loaded.put(key, new SoundEntry(sound, volume, pitch, enabled));
             } catch (Exception e) {
                 plugin.getLogger().warning("Error loading sound " + key + ": " + e.getMessage());
             }
         }
+
+        sounds = Map.copyOf(loaded);
     }
 
     public void play(Player player, String key) {

@@ -3,10 +3,11 @@ package it.onlynelchilling.donutshop.gui;
 import it.onlynelchilling.donutshop.DonutShop;
 import it.onlynelchilling.donutshop.config.Category;
 import it.onlynelchilling.donutshop.config.ShopItem;
-import it.onlynelchilling.donutshop.shop.PurchaseHandler;
+import it.onlynelchilling.donutshop.service.PurchaseService;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.ItemStack;
@@ -17,7 +18,17 @@ import java.util.Map;
 
 public class GuiListener implements Listener {
 
-    private final DonutShop plugin = DonutShop.getInstance();
+    private final DonutShop plugin;
+    private final PurchaseService purchaseService;
+
+    public GuiListener() {
+        this(DonutShop.getInstance(), DonutShop.getInstance().getPurchaseService());
+    }
+
+    public GuiListener(DonutShop plugin, PurchaseService purchaseService) {
+        this.plugin = plugin;
+        this.purchaseService = purchaseService;
+    }
 
     private record ClickContext(String categoryId, Integer itemIndex, Integer delta) {}
 
@@ -44,6 +55,7 @@ public class GuiListener implements Listener {
         if (!(event.getInventory().getHolder(false) instanceof GuiHolder holder)) return;
         event.setCancelled(true);
         if (holder.isLocked()) return;
+        if (!isActionClick(event.getClick())) return;
         if (!(event.getWhoClicked() instanceof Player player)) return;
 
         int rawSlot = event.getRawSlot();
@@ -66,6 +78,11 @@ public class GuiListener implements Listener {
         );
 
         handler.handle(player, holder, ctx);
+    }
+
+    private static boolean isActionClick(ClickType click) {
+        return click == ClickType.LEFT || click == ClickType.RIGHT
+                || click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
     }
 
     private void handleOpenCategory(Player player, GuiHolder holder, ClickContext ctx) {
@@ -92,8 +109,7 @@ public class GuiListener implements Listener {
     private void handleNextPage(Player player, GuiHolder holder, ClickContext ctx) {
         Category category = getCategory(holder);
         if (category != null) {
-            int totalPages = (int) Math.ceil(category.items().size() / (double) category.itemsPerPage());
-            if (holder.getPage() < totalPages - 1) {
+            if (holder.getPage() < category.totalPages() - 1) {
                 plugin.getSoundConfig().play(player, "navigate-page");
                 CategoryGui.open(player, category, holder.getPage() + 1);
             }
@@ -117,16 +133,23 @@ public class GuiListener implements Listener {
         int amount = holder.getSelectedAmount();
         String categoryId = holder.getCategoryId();
         int page = holder.getPage();
-        PurchaseHandler.handle(player, item, amount);
+        purchaseService.purchase(player, item, amount, () -> reopenAfterPurchase(player, holder, item, categoryId, page, amount));
+    }
+
+    private void reopenAfterPurchase(Player player, GuiHolder holder, ShopItem item, String categoryId, int page, int amount) {
+        if (!player.isOnline()) return;
+        if (player.getOpenInventory().getTopInventory().getHolder(false) != holder) return;
+
         if (plugin.getMainConfig().isKeepOpenAfterPurchase()) {
             ConfirmGui.open(player, item, categoryId, page, amount);
+            return;
+        }
+
+        Category category = plugin.getShopConfig().getCategories().get(categoryId);
+        if (category != null) {
+            CategoryGui.open(player, category, page);
         } else {
-            Category category = getCategory(holder);
-            if (category != null) {
-                CategoryGui.open(player, category, page);
-            } else {
-                ShopGui.open(player);
-            }
+            ShopGui.open(player);
         }
     }
 

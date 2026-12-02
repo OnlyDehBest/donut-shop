@@ -12,4 +12,12 @@ public record Category(String id, int slot, List<ShopItem> items, int rows, Comp
     public int itemsPerPage() {
         return itemSlots.size();
     }
+
+    public int totalPages() {
+        int perPage = itemsPerPage();
+        if (perPage <= 0) {
+            return 1;
+        }
+        return Math.max(1, (items.size() + perPage - 1) / perPage);
+    }
 }

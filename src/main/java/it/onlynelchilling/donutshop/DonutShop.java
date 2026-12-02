@@ -7,6 +7,9 @@ import it.onlynelchilling.donutshop.config.MessagesConfig;
 import it.onlynelchilling.donutshop.config.ShopConfig;
 import it.onlynelchilling.donutshop.config.SoundConfig;
 import it.onlynelchilling.donutshop.gui.GuiListener;
+import it.onlynelchilling.donutshop.service.PluginExecutors;
+import it.onlynelchilling.donutshop.service.PurchaseService;
+import it.onlynelchilling.donutshop.service.ReloadService;
 import it.onlynelchilling.donutshop.shop.VaultHook;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -18,6 +21,9 @@ public class DonutShop extends JavaPlugin {
     private MessagesConfig messagesConfig;
     private SoundConfig soundConfig;
     private VaultHook vaultHook;
+    private PluginExecutors executors;
+    private PurchaseService purchaseService;
+    private ReloadService reloadService;
 
     @Override
     public void onEnable() {
@@ -36,10 +42,21 @@ public class DonutShop extends JavaPlugin {
         soundConfig = new SoundConfig(this);
         shopConfig = new ShopConfig(this, mainConfig);
 
-        PaperCommandManager commandManager = new PaperCommandManager(this);
-        commandManager.registerCommand(new ShopCommand());
+        executors = new PluginExecutors(this);
+        purchaseService = new PurchaseService(this, executors);
+        reloadService = new ReloadService(this, executors);
 
-        getServer().getPluginManager().registerEvents(new GuiListener(), this);
+        PaperCommandManager commandManager = new PaperCommandManager(this);
+        commandManager.registerCommand(new ShopCommand(reloadService));
+
+        getServer().getPluginManager().registerEvents(new GuiListener(this, purchaseService), this);
+    }
+
+    @Override
+    public void onDisable() {
+        if (executors != null) {
+            executors.shutdown();
+        }
     }
 
     public static DonutShop getInstance() {
@@ -64,5 +81,13 @@ public class DonutShop extends JavaPlugin {
 
     public VaultHook getVaultHook() {
         return vaultHook;
+    }
+
+    public PurchaseService getPurchaseService() {
+        return purchaseService;
+    }
+
+    public ReloadService getReloadService() {
+        return reloadService;
     }
 }

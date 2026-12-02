@@ -17,7 +17,7 @@ import java.util.List;
 public class ShopGui {
 
     private static final String CACHE_KEY = "main";
-    private static final Cache<String, Inventory> cache = Caffeine.newBuilder().build();
+    private static final Cache<String, Inventory> cache = Caffeine.newBuilder().maximumSize(1).build();
 
     public static void invalidate() {
         cache.invalidateAll();
@@ -33,7 +33,8 @@ public class ShopGui {
         DonutShop plugin = DonutShop.getInstance();
         MainConfig config = plugin.getMainConfig();
         List<String> layout = config.getMainLayout();
-        int size = layout.size() * 9;
+        int rows = Math.max(1, Math.min(6, layout.size()));
+        int size = rows * 9;
 
         GuiHolder holder = new GuiHolder(null, 0);
         Inventory inventory = Bukkit.createInventory(holder, size, config.getMainTitle());
@@ -49,7 +50,12 @@ public class ShopGui {
             meta.getPersistentDataContainer().set(GuiKeys.ACTION, PersistentDataType.STRING, GuiKeys.OPEN_CATEGORY);
             meta.getPersistentDataContainer().set(GuiKeys.CATEGORY_ID, PersistentDataType.STRING, category.id());
             icon.setItemMeta(meta);
-            inventory.setItem(category.slot(), icon);
+            if (category.slot() >= 0 && category.slot() < size) {
+                inventory.setItem(category.slot(), icon);
+            } else {
+                plugin.getLogger().warning("Category " + category.id() + " slot " + category.slot()
+                        + " is outside the main inventory (size " + size + "), skipping its icon");
+            }
         }
 
         holder.setInventory(inventory);

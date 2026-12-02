@@ -104,6 +104,11 @@ categories:
 # Keep the confirm GUI open after a successful purchase instead of returning to the category.
 keep-open-after-purchase: true
 
+# Run Vault economy checks and withdrawals on a dedicated background thread so a slow
+# economy plugin (database, remote API) never stalls the server tick. Set to false only if
+# your economy plugin is not thread-safe; the calls then run on the main thread.
+async-economy: true
+
 # Print in console everytime someone is buying something.
 print-console:
   enabled: false

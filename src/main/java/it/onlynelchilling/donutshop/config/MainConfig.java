@@ -10,10 +10,12 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import it.onlynelchilling.donutshop.text.LegacyToMiniMessageConverter;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -39,7 +41,8 @@ public class MainConfig {
     private boolean cachedAntiDupe;
     private boolean cachedDebug;
     private boolean cachedKeepOpenAfterPurchase;
-    private final Map<String, CustomEconomy> cachedCustomEconomies = new LinkedHashMap<>();
+    private boolean cachedAsyncEconomy;
+    private volatile Map<String, CustomEconomy> cachedCustomEconomies = Map.of();
     private ItemStack cachedAdd1;
     private ItemStack cachedAdd16;
     private ItemStack cachedRemove1;
@@ -56,8 +59,16 @@ public class MainConfig {
     }
 
     public void reload() {
+        reloadFiles();
+        rebuild();
+    }
+
+    public void reloadFiles() {
         migrateIfNeeded(plugin);
         configFile.reload();
+    }
+
+    public void rebuild() {
         buildCache();
     }
 
@@ -68,6 +79,7 @@ public class MainConfig {
         cachedAntiDupe = getConfig().getBoolean("anti-dupe");
         cachedDebug = getConfig().getBoolean("debug");
         cachedKeepOpenAfterPurchase = getConfig().getBoolean("keep-open-after-purchase");
+        cachedAsyncEconomy = getConfig().getBoolean("async-economy", true);
 
         loadCustomEconomies();
 
@@ -145,75 +157,7 @@ public class MainConfig {
     }
 
     public static String convertLegacy(String text) {
-        if (text == null || text.isEmpty()) return text;
-
-        int len = text.length();
-        StringBuilder sb = new StringBuilder(len + 16);
-
-        for (int i = 0; i < len; i++) {
-            char c = text.charAt(i);
-            if (c != '&' || i + 1 >= len) {
-                sb.append(c);
-                continue;
-            }
-
-            char next = text.charAt(i + 1);
-
-            if (next == '#' && i + 7 < len) {
-                String hex = text.substring(i + 2, i + 8);
-                if (isHex(hex)) {
-                    sb.append("<color:#").append(hex).append('>');
-                    i += 7;
-                    continue;
-                }
-            }
-
-            String tag = legacyTag(next);
-            if (tag != null) {
-                sb.append(tag);
-                i++;
-            } else {
-                sb.append(c);
-            }
-        }
-
-        return sb.toString();
-    }
-
-    private static boolean isHex(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
-        }
-        return true;
-    }
-
-    private static String legacyTag(char code) {
-        return switch (code) {
-            case '0' -> "<black>";
-            case '1' -> "<dark_blue>";
-            case '2' -> "<dark_green>";
-            case '3' -> "<dark_aqua>";
-            case '4' -> "<dark_red>";
-            case '5' -> "<dark_purple>";
-            case '6' -> "<gold>";
-            case '7' -> "<gray>";
-            case '8' -> "<dark_gray>";
-            case '9' -> "<blue>";
-            case 'a', 'A' -> "<green>";
-            case 'b', 'B' -> "<aqua>";
-            case 'c', 'C' -> "<red>";
-            case 'd', 'D' -> "<light_purple>";
-            case 'e', 'E' -> "<yellow>";
-            case 'f', 'F' -> "<white>";
-            case 'l', 'L' -> "<bold>";
-            case 'o', 'O' -> "<italic>";
-            case 'n', 'N' -> "<underlined>";
-            case 'm', 'M' -> "<strikethrough>";
-            case 'k', 'K' -> "<obfuscated>";
-            case 'r', 'R' -> "<reset>";
-            default -> null;
-        };
+        return LegacyToMiniMessageConverter.convert(text);
     }
 
     public static List<Component> colorizeList(List<String> list, TagResolver... resolvers) {
@@ -259,6 +203,10 @@ public class MainConfig {
 
     public boolean isKeepOpenAfterPurchase() {
         return cachedKeepOpenAfterPurchase;
+    }
+
+    public boolean isAsyncEconomy() {
+        return cachedAsyncEconomy;
     }
 
     public ItemStack getFillerItem() { return cachedFiller.clone(); }
@@ -332,6 +280,9 @@ public class MainConfig {
     }
 
     private Material parseMaterial(String name) {
+        if (name == null) {
+            return Material.STONE;
+        }
         try {
             return Material.valueOf(name.toUpperCase());
         } catch (IllegalArgumentException e) {
@@ -349,7 +300,7 @@ public class MainConfig {
     }
 
     private void loadCustomEconomies() {
-        cachedCustomEconomies.clear();
+        Map<String, CustomEconomy> loaded = new LinkedHashMap<>();
 
         ConfigurationSection section = getConfig().getConfigurationSection("custom-economies");
         if (section != null) {
@@ -361,19 +312,19 @@ public class MainConfig {
                 String placeholder = sub.getString("balance-placeholder", "");
                 String takeCmd = sub.getString("take-command", "");
                 String giveCmd = sub.getString("give-command", "");
-                cachedCustomEconomies.put(key,
-                        new CustomEconomy(key, displayName, placeholder, takeCmd, giveCmd));
+                loaded.put(key, new CustomEconomy(key, displayName, placeholder, takeCmd, giveCmd));
             }
         }
 
-        if (!cachedCustomEconomies.containsKey("shards")
+        if (!loaded.containsKey("shards")
                 && getConfig().isSet("shards-balance-placeholder")) {
             String displayName = getConfig().getString("shards-economy-name", "Shards");
             String placeholder = getConfig().getString("shards-balance-placeholder", "");
             String takeCmd = getConfig().getString("shards-take-command", "");
             String giveCmd = getConfig().getString("shards-give-command", "");
-            cachedCustomEconomies.put("shards",
-                    new CustomEconomy("shards", displayName, placeholder, takeCmd, giveCmd));
+            loaded.put("shards", new CustomEconomy("shards", displayName, placeholder, takeCmd, giveCmd));
         }
+
+        cachedCustomEconomies = Collections.unmodifiableMap(loaded);
     }
 }

@@ -24,7 +24,7 @@ public class ConfigFile {
     private final Plugin plugin;
     private final String fileName;
     private final File file;
-    private YamlConfiguration config;
+    private volatile YamlConfiguration config;
 
     public ConfigFile(Plugin plugin, String fileName) {
         this.plugin = plugin;
@@ -35,14 +35,33 @@ public class ConfigFile {
             plugin.saveResource(this.fileName, false);
         }
 
-        config = YamlConfiguration.loadConfiguration(file);
-
-        if (config.getKeys(false).isEmpty()) {
-            plugin.saveResource(this.fileName, true);
-            config = YamlConfiguration.loadConfiguration(file);
-        }
+        config = loadOrRestoreDefaults();
 
         mergeDefaults();
+    }
+
+    private YamlConfiguration loadOrRestoreDefaults() {
+        YamlConfiguration loaded = YamlConfiguration.loadConfiguration(file);
+        if (!loaded.getKeys(false).isEmpty()) {
+            return loaded;
+        }
+
+        backupUnreadableFile();
+        plugin.saveResource(fileName, true);
+        return YamlConfiguration.loadConfiguration(file);
+    }
+
+    private void backupUnreadableFile() {
+        try {
+            if (file.exists() && Files.size(file.toPath()) > 0) {
+                File backup = new File(file.getParentFile(), fileName + ".broken");
+                Files.copy(file.toPath(), backup.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                plugin.getLogger().warning(fileName + " could not be read as YAML. Defaults restored, "
+                        + "your previous file was saved as " + backup.getName());
+            }
+        } catch (IOException exception) {
+            plugin.getLogger().warning("Could not back up unreadable " + fileName + ": " + exception.getMessage());
+        }
     }
 
     public YamlConfiguration getConfig() {
@@ -50,12 +69,7 @@ public class ConfigFile {
     }
 
     public void reload() {
-        config = YamlConfiguration.loadConfiguration(file);
-
-        if (config.getKeys(false).isEmpty()) {
-            plugin.saveResource(this.fileName, true);
-            config = YamlConfiguration.loadConfiguration(file);
-        }
+        config = loadOrRestoreDefaults();
 
         mergeDefaults();
     }

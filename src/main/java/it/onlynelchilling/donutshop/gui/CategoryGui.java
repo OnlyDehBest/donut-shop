@@ -24,15 +24,15 @@ import java.util.List;
 
 public class CategoryGui {
 
-    private static final Cache<String, Inventory> cache = Caffeine.newBuilder().build();
+    private static final int MAX_CACHED_PAGES = 512;
+    private static final Cache<String, Inventory> cache = Caffeine.newBuilder().maximumSize(MAX_CACHED_PAGES).build();
 
     public static void invalidateAll() {
         cache.invalidateAll();
     }
 
     public static void open(Player player, Category category, int page) {
-        int itemsPerPage = category.itemsPerPage();
-        int totalPages = Math.max(1, (int) Math.ceil(category.items().size() / (double) itemsPerPage));
+        int totalPages = category.totalPages();
         page = Math.max(0, Math.min(page, totalPages - 1));
 
         String key = category.id() + ":" + page;
@@ -110,7 +110,7 @@ public class CategoryGui {
             inventory.setItem(slot, stack);
         }
 
-        if (backSlot >= 0) {
+        if (backSlot >= 0 && backSlot < size) {
             ItemStack backItem = config.getBackPageItem();
             ItemMeta backMeta = backItem.getItemMeta();
             backMeta.getPersistentDataContainer().set(GuiKeys.ACTION, PersistentDataType.STRING, GuiKeys.BACK);
@@ -118,7 +118,7 @@ public class CategoryGui {
             inventory.setItem(backSlot, backItem);
         }
 
-        if (page > 0 && prevSlot >= 0) {
+        if (page > 0 && prevSlot >= 0 && prevSlot < size) {
             ItemStack prevItem = config.getRollBackPageItem();
             ItemMeta prevMeta = prevItem.getItemMeta();
             prevMeta.getPersistentDataContainer().set(GuiKeys.ACTION, PersistentDataType.STRING, GuiKeys.PREV_PAGE);
@@ -126,7 +126,7 @@ public class CategoryGui {
             inventory.setItem(prevSlot, prevItem);
         }
 
-        if (nextSlot >= 0 && page < totalPages - 1) {
+        if (nextSlot >= 0 && nextSlot < size && page < totalPages - 1) {
             ItemStack nextItem = config.getNextPageItem();
             ItemMeta nextMeta = nextItem.getItemMeta();
             nextMeta.getPersistentDataContainer().set(GuiKeys.ACTION, PersistentDataType.STRING, GuiKeys.NEXT_PAGE);

@@ -8,6 +8,8 @@ transaction-error: "<red>Transaction error!"
 
 # Admin
 shop-reloaded: "<green>Shop configuration reloaded!"
+reload-in-progress: "<red>A reload is already running, please wait."
+reload-failed: "<red>Reload failed, check the console for details."
 
 # Confirm GUI
 confirm-title: "Confirm Purchase"
